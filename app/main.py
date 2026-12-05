@@ -1,6 +1,7 @@
 """WingSpan — flight tracker API."""
 import csv
 import io
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
 
@@ -34,6 +35,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="WingSpan", lifespan=lifespan)
+
+
+@app.get("/api/config")
+async def get_config():
+    return {"cartoKey": os.environ.get("CARTO_API_KEY") or None}
 
 
 @app.post("/api/flights")
