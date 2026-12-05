@@ -7,6 +7,10 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - wingspan-data:/data
+    # For dark tiles, set CARTO_API_KEY in .env and uncomment both lines below.
+    # Get a basemap key at https://carto.com/basemaps/apikey
+    # environment:
+    #   - CARTO_API_KEY=${CARTO_API_KEY}
     restart: unless-stopped
 
 volumes:

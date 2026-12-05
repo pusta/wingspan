@@ -4,9 +4,10 @@ const API = "/api";
 let flightsData = [];
 let map, flightsLayer;
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   initNav();
-  initMap();
+  const config = await loadConfig();
+  initMap(config.cartoKey);
   initForm();
   initAutocomplete({
     searchId: "origin-search",
@@ -80,16 +81,31 @@ function switchView(name) {
 }
 
 /* ---------- Map ---------- */
-function initMap() {
+async function loadConfig() {
+  try {
+    const response = await fetch(`${API}/config`);
+    if (response.ok) return (await response.json()) ?? {};
+  } catch {
+    // Use the no-key basemap if configuration is unavailable.
+  }
+  return {};
+}
+
+function initMap(cartoKey) {
   map = L.map("map", { worldCopyJump: true, zoomControl: true }).setView([20, 0], 2);
-  L.tileLayer(
-    "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    {
-      attribution: '© OpenStreetMap contributors © CARTO',
+  const attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+  if (cartoKey) {
+    L.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`, {
+      attribution: attribution + ' &copy; <a href="https://carto.com/attributions">CARTO</a>',
       subdomains: "abcd",
       maxZoom: 10,
-    }
-  ).addTo(map);
+    }).addTo(map);
+  } else {
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution,
+      maxZoom: 10,
+    }).addTo(map);
+  }
   flightsLayer = L.layerGroup().addTo(map);
 }
 
