@@ -1,10 +1,13 @@
 services:
   wingspan:
     build: .
-    image: wingspan:latest
+    image: ghcr.io/pusta/wingspan:latest
     container_name: wingspan
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - ./data:/data
+      - wingspan-data:/data
     restart: unless-stopped
+
+volumes:
+  wingspan-data:
