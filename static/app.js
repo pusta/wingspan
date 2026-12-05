@@ -520,3 +520,132 @@ async function loadStats() {
   }
   grid.replaceChildren(cards);
 }
+
+// United CSV: keep edits and selection across review pages. Only Commit writes.
+document.addEventListener("DOMContentLoaded", () => {
+  const el = id => document.getElementById("import-" + id);
+  let preview, page = 0, busy = false, pending = null;
+  const choices = new Map();
+  const message = text => { el("message").textContent = text; };
+  const human = value => String(value || "").replaceAll("_", " ");
+  function reset() {
+    preview = pending = null; el("rows").inert = false; choices.clear(); page = 0;
+    el("upload").hidden = false; el("review").hidden = el("result").hidden = true;
+    el("file").value = el("filter").value = ""; el("rows").replaceChildren();
+    el("receipt").replaceChildren(); message("");
+  }
+  async function request(url, options) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const error = new Error(typeof data.detail === "string" ? data.detail : "Request failed (" + response.status + ")");
+      error.status = response.status; throw error;
+    }
+    return response.json();
+  }
+  async function upload(file) {
+    if (busy || !file) return;
+    if (file.size > 5 * 1024 * 1024) { message("CSV exceeds 5 MiB."); return; }
+    busy = true; el("file").disabled = true; message("Reading CSV…");
+    const form = new FormData(); form.append("file", file);
+    try {
+      preview = await request(API + "/import/united", {method: "POST", body: form});
+      for (const r of preview.rows) if (r.flight)
+        choices.set(r.row, {include: r.status === "ready", edits: {}, distance_source: "route"});
+      el("upload").hidden = true; el("review").hidden = false;
+      const s = preview.summary;
+      message(s.ready + " ready · " + s.skipped + " skipped · " + s.errors + " errors");
+      render();
+    } catch (err) { message(err.message); }
+    finally { busy = false; el("file").disabled = false; el("file").value = ""; }
+  }
+  function count() {
+    const n = [...choices.values()].filter(c => c.include).length;
+    el("commit").disabled = !n;
+    el("commit").textContent = "Import " + n + " selected flight" + (n === 1 ? "" : "s");
+  }
+  function render() {
+    const rows = preview.rows.filter(r => !el("filter").value || r.status === el("filter").value);
+    const pages = Math.max(1, Math.ceil(rows.length / 50));
+    el("prev").disabled = page === 0; el("next").disabled = page + 1 >= pages;
+    el("page").textContent = (page + 1) + " / " + pages;
+    const tbody = el("rows"); tbody.replaceChildren();
+    for (const r of rows.slice(page * 50, (page + 1) * 50)) {
+      const tr = element("tr"); tbody.append(tr);
+      const cell = value => { const td = element("td", "", value); tr.append(td); return td; };
+      const include = cell(), c = choices.get(r.row), f = {...r.flight, ...c?.edits};
+      let box;
+      if (c) {
+        box = element("input"); box.type = "checkbox"; box.checked = c.include;
+        box.setAttribute("aria-label", "Include row " + r.row);
+        box.disabled = r.status === "error" && !Object.keys(c.edits).length;
+        box.onchange = () => { c.include = box.checked; count(); }; include.append(box);
+      }
+      cell(r.row); const day = cell(f.date); const flight = cell(); const route = cell();
+      cell(r.source_miles ?? "—"); const nm = cell();
+      function projection() {
+        day.textContent = f.date || "—";
+        flight.textContent = r.flight ? f.airline_iata + " " + f.flight_number : "—";
+        route.textContent = r.flight ? f.origin_iata + " → " + f.dest_iata : "—";
+        const changedRoute = f.origin_iata !== r.flight?.origin_iata || f.dest_iata !== r.flight?.dest_iata;
+        const d = c?.distance_source === "confirmed_statute_miles" ? r.source_miles * .868976 : changedRoute ? null : r.route_distance_nm;
+        nm.textContent = d == null ? "—" : Math.round(d).toLocaleString();
+      }
+      projection();
+      const status = cell([r.status, human(r.reason), ...(r.warnings || []).filter(w => w !== r.reason).map(human)].filter(Boolean).join(" · "));
+      if (!c) { if (r.description) status.append(element("p", "", r.description)); continue; }
+      const details = element("details"); status.append(details);
+      details.append(element("summary", "", "Review / edit"), element("p", "", r.description));
+      for (const [key, label] of Object.entries({date:"Flight date", airline_iata:"Carrier", flight_number:"Number", origin_iata:"From", dest_iata:"To"})) {
+        const wrap = element("label", "", label), input = element("input");
+        input.type = key === "date" ? "date" : "text"; input.value = f[key] ?? "";
+        input.oninput = () => {
+          c.edits[key] = f[key] = input.value.trim().toUpperCase();
+          box.disabled = false; projection();
+        };
+        wrap.append(input); details.append(wrap);
+      }
+      if (r.source_miles > 0) {
+        const wrap = element("label", "", "Distance"), select = element("select");
+        select.add(new Option("Calculated route", "route"));
+        select.add(new Option("I confirm these are statute miles (" + Math.round(r.source_miles * .868976) + " NM)", "confirmed_statute_miles"));
+        select.value = c.distance_source;
+        select.onchange = () => { c.distance_source = select.value; projection(); };
+        wrap.append(select); details.append(wrap);
+      }
+    }
+    count();
+  }
+  el("file").onchange = e => upload(e.target.files[0]);
+  const drop = el("drop");
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("dragging"); };
+  drop.ondragleave = () => drop.classList.remove("dragging");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("dragging"); upload(e.dataTransfer.files[0]); };
+  el("prev").onclick = () => { page--; render(); };
+  el("next").onclick = () => { page++; render(); };
+  el("filter").onchange = () => { page = 0; render(); };
+  el("cancel").onclick = el("again").onclick = reset;
+  el("flights").onclick = () => switchView("flights");
+  el("commit").onclick = async () => {
+    if (busy) return;
+    busy = true; el("review").inert = true;
+    const selected = [...choices].filter(([,c]) => c.include).map(([row,c]) => ({row, edits:c.edits, distance_source:c.distance_source}));
+    pending ??= JSON.stringify({selected});
+    try {
+      const result = await request(API + "/import/united/" + preview.preview_id + "/commit", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:pending
+      });
+      const s = result.summary;
+      message(s.imported + " imported · " + s.skipped + " skipped · " + s.errors + " errors");
+      el("review").hidden = true; el("result").hidden = false;
+      for (const r of result.rows) el("receipt").append(element("li", "", "Row " + r.row + ": " + r.status + (r.reason ? " — " + human(r.reason) : " (#" + r.flight_id + ")")));
+      loadFlights();
+    } catch (err) {
+      if (err.status && err.status < 500) { pending = null; message(err.message); }
+      else {
+        message("Import outcome unconfirmed. Retry to retrieve the receipt for the same selection.");
+        el("rows").inert = true; el("commit").textContent = "Retry same import";
+      }
+    } finally { busy = false; el("review").inert = false; if (!pending) el("rows").inert = false; }
+  };
+});

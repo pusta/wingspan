@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import database as db
+from .united_import import router as import_router
 from .geo import haversine_km, km_to_nm
 
 
@@ -35,6 +36,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="WingSpan", lifespan=lifespan)
+app.include_router(import_router)
 
 
 @app.get("/api/config")
@@ -66,30 +68,13 @@ def add_flight(flight: FlightIn):
         if duration is None:
             duration = int(30 + (dist_km / 800.0) * 60)
 
-        cur = conn.execute(
-            """
-            INSERT INTO flights
-              (date, airline, airline_iata, flight_number, origin_iata, dest_iata,
-               distance_nm, duration_minutes, aircraft, seat, travel_class, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                flight.date,
-                flight.airline,
-                (flight.airline_iata or "").upper().strip() or None,
-                flight.flight_number,
-                origin_code,
-                dest_code,
-                dist_nm,
-                duration,
-                flight.aircraft,
-                flight.seat,
-                flight.travel_class,
-                flight.notes,
-            ),
-        )
+        flight_id = db.insert_flight(conn, {
+            **flight.model_dump(), "origin_iata": origin_code, "dest_iata": dest_code,
+            "airline_iata": (flight.airline_iata or "").upper().strip() or None,
+            "distance_nm": dist_nm, "duration_minutes": duration,
+        })
         conn.commit()
-        return {"id": cur.lastrowid}
+        return {"id": flight_id}
     finally:
         conn.close()
 
@@ -132,7 +117,7 @@ def update_flight(flight_id: int, flight: FlightIn):
     conn = db.get_db()
     try:
         existing = conn.execute(
-            "SELECT id FROM flights WHERE id = ?", (flight_id,)
+            "SELECT * FROM flights WHERE id = ?", (flight_id,)
         ).fetchone()
         if not existing:
             raise HTTPException(404, "Flight not found")
@@ -149,7 +134,11 @@ def update_flight(flight_id: int, flight: FlightIn):
         dist_km = haversine_km(origin["lat"], origin["lon"], dest["lat"], dest["lon"])
         dist_nm = km_to_nm(dist_km)
         duration = flight.duration_minutes
-        if duration is None:
+        same_route = (origin_code, dest_code) == (existing["origin_iata"], existing["dest_iata"])
+        if same_route:
+            dist_nm = existing["distance_nm"]
+        if duration is None and not (same_route and existing["duration_minutes"] is None
+                                     and "duration_minutes" not in flight.model_fields_set):
             duration = int(30 + (dist_km / 800.0) * 60)
 
         conn.execute(
