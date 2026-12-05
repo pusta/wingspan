@@ -13,6 +13,7 @@
     <nav>
       <button data-view="map" class="active">Map</button>
       <button data-view="flights">Flights</button>
+      <button data-view="import">Import</button>
       <button data-view="stats">Stats</button>
       <button data-view="add" class="cta">+ Add Flight</button>
     </nav>
@@ -32,6 +33,30 @@
         </div>
       </div>
       <div id="flights-list"></div>
+    </section>
+
+    <section id="view-import" class="view">
+      <div class="section-header"><h2>Import United activity</h2></div>
+      <div id="import-upload">
+        <p>Only Airline activity is eligible. Award, Non-Air and unsupported activities are skipped. Previewing does not add flights.</p>
+        <label id="import-drop">Drop your United My Activity CSV here or choose a file (up to 5 MiB).
+          <input id="import-file" type="file" accept=".csv,text/csv">
+        </label>
+      </div>
+      <p id="import-message" role="status"></p>
+      <div id="import-review" hidden>
+        <p>Check transaction dates against your travel dates. Distance defaults to the airport-to-airport estimate, not loyalty miles.</p>
+        <label>Show <select id="import-filter"><option value="">All rows</option><option value="ready">Ready</option><option value="skipped">Skipped</option><option value="error">Needs attention</option></select></label>
+        <div class="import-scroll"><table><thead><tr><th>Include</th><th>CSV row</th><th>Date</th><th>Flight</th><th>Route</th><th>Source miles</th><th>Proposed NM</th><th>Status / review</th></tr></thead><tbody id="import-rows"></tbody></table></div>
+        <p><button class="btn-secondary" id="import-prev">Previous</button> <span id="import-page"></span> <button class="btn-secondary" id="import-next">Next</button></p>
+        <button class="btn-secondary" id="import-commit" disabled>Import selected flights</button>
+        <button class="link-btn" id="import-cancel">Cancel</button>
+      </div>
+      <div id="import-result" hidden>
+        <details><summary>Row results</summary><ul id="import-receipt"></ul></details>
+        <button class="btn-secondary" id="import-flights">View flights</button>
+        <button class="link-btn" id="import-again">Import another file</button>
+      </div>
     </section>
 
     <section id="view-stats" class="view">

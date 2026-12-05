@@ -231,3 +231,14 @@ def seed_airlines(conn: sqlite3.Connection) -> int:
         rows,
     )
     return len(rows)
+
+
+def insert_flight(conn, values):
+    """Insert a resolved flight without committing the caller's transaction."""
+    columns = ("date", "airline", "airline_iata", "flight_number", "origin_iata",
+               "dest_iata", "distance_nm", "duration_minutes", "aircraft", "seat",
+               "travel_class", "notes")
+    return conn.execute(
+        f"INSERT INTO flights ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
+        tuple(values.get(key) for key in columns),
+    ).lastrowid

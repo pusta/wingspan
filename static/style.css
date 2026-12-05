@@ -295,3 +295,11 @@ button[type="submit"]:hover { background: var(--accent-2); }
   .flight-cities { display: none; }
   .logo-slot { width: 52px; height: 20px; }
 }
+
+#import-drop { display: block; padding: 1.5rem; border: 2px dashed var(--border); border-radius: 8px; }
+#import-drop:focus-within, #import-drop.dragging { border-color: var(--accent); }
+.import-scroll { overflow-x: auto; }
+.import-scroll table { width: 100%; border-collapse: collapse; }
+.import-scroll td, .import-scroll th { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--border); }
+.import-scroll details label { display: block; margin: .4rem 0; }
+#view-import button:disabled { opacity: .5; cursor: default; }
