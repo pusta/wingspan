@@ -76,7 +76,12 @@ function switchView(name) {
   document.querySelectorAll(".view").forEach((v) =>
     v.classList.toggle("active", v.id === `view-${name}`)
   );
-  if (name === "map" && map) setTimeout(() => map.invalidateSize(), 50);
+  if (name === "map" && map) {
+    setTimeout(() => {
+      map.invalidateSize();
+      updateMinZoom();
+    }, 50);
+  }
   if (name === "stats") loadStats();
 }
 
@@ -92,21 +97,48 @@ async function loadConfig() {
 }
 
 function initMap(cartoKey) {
-  map = L.map("map", { worldCopyJump: true, zoomControl: true }).setView([20, 0], 2);
+  const world = L.latLngBounds([-85.05112878, -180], [85.05112878, 180]);
+  map = L.map("map", {
+    zoomControl: true,
+    worldCopyJump: false,
+    maxBounds: world,
+    maxBoundsViscosity: 1,
+  }).setView([20, 0], 2);
   const attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
   if (cartoKey) {
     L.tileLayer(`https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`, {
       attribution: attribution + ' &copy; <a href="https://carto.com/attributions">CARTO</a>',
       subdomains: "abcd",
       maxZoom: 10,
+      noWrap: true,
     }).addTo(map);
   } else {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution,
       maxZoom: 10,
+      noWrap: true,
     }).addTo(map);
   }
   flightsLayer = L.layerGroup().addTo(map);
+
+  // Set responsive minZoom based on container size
+  updateMinZoom();
+  // Recalculate after resize
+  window.addEventListener('resize', updateMinZoom);
+}
+
+// Compute minZoom to fill viewport without blank margins
+function updateMinZoom() {
+  const container = map.getContainer();
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  if (width === 0 || height === 0) return;
+  const tileSize = 256;
+  const maxDim = Math.max(width, height);
+  const minZoom = Math.min(10, Math.max(0, Math.ceil(Math.log2(maxDim / tileSize))));
+  map.setMinZoom(minZoom);
+  // Ensure camera is inside bounds after resize
+  map.panInsideBounds(L.latLngBounds([-85.05112878, -180], [85.05112878, 180]), { animate: false });
 }
 
 function drawFlights() {
