@@ -13,24 +13,14 @@ document.addEventListener("DOMContentLoaded", () => {
     suggestionsId: "origin-suggestions",
     searchUrl: `${API}/airports/search`,
     hiddenFields: { "origin-iata": "iata" },
-    renderItem: (a) => `
-      <div class="suggestion" data-values='${JSON.stringify({iata: a.iata}).replace(/'/g, "&#39;")}'
-           data-label="${a.iata} — ${escapeHtml(a.city)}, ${escapeHtml(a.country)}">
-        <div><span class="code">${a.iata}</span><span class="name">${escapeHtml(a.name)}</span></div>
-        <div class="loc">${escapeHtml(a.city)}, ${escapeHtml(a.country)}</div>
-      </div>`,
+    renderItem: airportSuggestion,
   });
   initAutocomplete({
     searchId: "dest-search",
     suggestionsId: "dest-suggestions",
     searchUrl: `${API}/airports/search`,
     hiddenFields: { "dest-iata": "iata" },
-    renderItem: (a) => `
-      <div class="suggestion" data-values='${JSON.stringify({iata: a.iata}).replace(/'/g, "&#39;")}'
-           data-label="${a.iata} — ${escapeHtml(a.city)}, ${escapeHtml(a.country)}">
-        <div><span class="code">${a.iata}</span><span class="name">${escapeHtml(a.name)}</span></div>
-        <div class="loc">${escapeHtml(a.city)}, ${escapeHtml(a.country)}</div>
-      </div>`,
+    renderItem: airportSuggestion,
   });
   initAutocomplete({
     searchId: "airline-search",
@@ -39,16 +29,37 @@ document.addEventListener("DOMContentLoaded", () => {
     hiddenFields: { "airline-iata": "iata", "airline-name": "name" },
     allowFreeText: true,           // let the user type a carrier we haven't seeded
     freeTextHiddenField: "airline-name",
-    renderItem: (a) => `
-      <div class="suggestion"
-           data-values='${JSON.stringify({iata: a.iata, name: a.name}).replace(/'/g, "&#39;")}'
-           data-label="${a.iata} — ${escapeHtml(a.name)}">
-        <div><span class="code">${a.iata}</span><span class="name">${escapeHtml(a.name)}</span></div>
-        ${a.country ? `<div class="loc">${escapeHtml(a.country)}</div>` : ""}
-      </div>`,
+    renderItem: airlineSuggestion,
   });
   loadFlights();
 });
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function suggestion(item, values, label, location) {
+  const node = element("div", "suggestion");
+  node.dataset.values = JSON.stringify(values);
+  node.dataset.label = label;
+  const title = element("div");
+  title.append(element("span", "code", item.iata), element("span", "name", item.name));
+  node.append(title);
+  if (location) node.append(element("div", "loc", location));
+  return node;
+}
+
+function airportSuggestion(a) {
+  const location = `${a.city ?? ""}, ${a.country ?? ""}`;
+  return suggestion(a, {iata: a.iata}, `${a.iata} — ${location}`, location);
+}
+
+function airlineSuggestion(a) {
+  return suggestion(a, {iata: a.iata, name: a.name}, `${a.iata} — ${a.name ?? ""}`, a.country);
+}
 
 /* ---------- View switching ---------- */
 function initNav() {
@@ -115,7 +126,7 @@ function drawFlights() {
       fillOpacity: 0.85,
       weight: 1.5,
     })
-      .bindTooltip(`${label} (${count} flight${count !== 1 ? "s" : ""})`)
+      .bindTooltip(element("span", null, `${label} (${count} flight${count !== 1 ? "s" : ""})`))
       .addTo(flightsLayer);
   });
 }
@@ -137,49 +148,43 @@ function renderFlights() {
     : flightsData;
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="empty">No flights yet. Click <strong>+ Add Flight</strong> to log your first one.</div>`;
+    const empty = element("div", "empty");
+    empty.append("No flights yet. Click ", element("strong", null, "+ Add Flight"), " to log your first one.");
+    container.replaceChildren(empty);
     return;
   }
 
-  container.innerHTML = filtered
-    .map((f) => {
-      const miles = Math.round(f.distance_nm * 1.15078).toLocaleString();
-      const parts = [
-        f.airline && `${f.airline}${f.flight_number ? " " + f.flight_number : ""}`,
-        `${miles} mi`,
-        formatDuration(f.duration_minutes),
-        f.aircraft,
-        f.travel_class,
-      ].filter(Boolean);
-      const cityLine = `${escapeHtml(f.origin_city)} → ${escapeHtml(f.dest_city)}`;
-      const logo = airlineLogo(f.airline_iata, f.airline);
-      return `
-        <div class="flight-card">
-          <div class="flight-date">${f.date}</div>
-          <div class="flight-main">
-            ${logo}
-            <div class="flight-detail">
-              <div class="flight-route">
-                ${f.origin_iata}<span class="arrow">→</span>${f.dest_iata}
-                <span class="flight-cities">${cityLine}</span>
-              </div>
-              <div class="flight-info">${parts.join(" · ")}</div>
-            </div>
-          </div>
-          <div class="flight-actions">
-            <button class="flight-edit" data-id="${f.id}" title="Edit flight">✎</button>
-            <button class="flight-delete" data-id="${f.id}" title="Delete flight">✕</button>
-          </div>
-        </div>`;
-    })
-    .join("");
+  const cards = document.createDocumentFragment();
+  for (const f of filtered) {
+    const miles = Math.round(f.distance_nm * 1.15078).toLocaleString();
+    const parts = [
+      f.airline && `${f.airline}${f.flight_number ? " " + f.flight_number : ""}`,
+      `${miles} mi`,
+      formatDuration(f.duration_minutes),
+      f.aircraft,
+      f.travel_class,
+    ].filter(Boolean);
+    const card = element("div", "flight-card");
+    const main = element("div", "flight-main");
+    const detail = element("div", "flight-detail");
+    const route = element("div", "flight-route");
+    route.append(f.origin_iata, element("span", "arrow", "→"), f.dest_iata, " ",
+      element("span", "flight-cities", `${f.origin_city ?? ""} → ${f.dest_city ?? ""}`));
+    detail.append(route, element("div", "flight-info", parts.join(" · ")));
+    main.append(airlineLogo(f.airline_iata, f.airline), detail);
 
-  container.querySelectorAll(".flight-delete").forEach((btn) => {
-    btn.addEventListener("click", () => deleteFlight(Number(btn.dataset.id)));
-  });
-  container.querySelectorAll(".flight-edit").forEach((btn) => {
-    btn.addEventListener("click", () => startEdit(Number(btn.dataset.id)));
-  });
+    const actions = element("div", "flight-actions");
+    for (const [action, symbol, handler] of [["edit", "✎", startEdit], ["delete", "✕", deleteFlight]]) {
+      const button = element("button", `flight-${action}`, symbol);
+      button.title = action === "edit" ? "Edit flight" : "Delete flight";
+      button.dataset.id = f.id;
+      button.addEventListener("click", () => handler(Number(button.dataset.id)));
+      actions.append(button);
+    }
+    card.append(element("div", "flight-date", f.date), main, actions);
+    cards.append(card);
+  }
+  container.replaceChildren(cards);
 }
 
 function formatDuration(min) {
@@ -198,21 +203,20 @@ function formatDuration(min) {
 function airlineLogo(iata, airlineName) {
   const initials = initialsFor(airlineName || iata || "?");
   const bg = colorFor(iata || airlineName || "?");
-  const fallback = `
-    <div class="logo-fallback" style="background: ${bg}"
-         aria-label="${escapeHtml(airlineName || iata || "Unknown")}">${escapeHtml(initials)}</div>`;
-  if (!iata) {
-    return `<div class="logo-slot">${fallback}</div>`;
+  const fallback = element("div", "logo-fallback", initials);
+  fallback.style.background = bg;
+  fallback.setAttribute("aria-label", airlineName || iata || "Unknown");
+  const slot = element("div", "logo-slot");
+  if (iata) {
+    const img = element("img", "logo-img");
+    img.alt = airlineName || iata;
+    img.loading = "lazy";
+    img.addEventListener("error", () => img.remove());
+    img.src = `https://pics.avs.io/100/30/${encodeURIComponent(iata)}@2x.png`;
+    slot.append(img);
   }
-  return `
-    <div class="logo-slot">
-      <img class="logo-img"
-           src="https://pics.avs.io/100/30/${encodeURIComponent(iata)}@2x.png"
-           alt="${escapeHtml(airlineName || iata)}"
-           loading="lazy"
-           onerror="this.remove()" />
-      ${fallback}
-    </div>`;
+  slot.append(fallback);
+  return slot;
 }
 
 function initialsFor(name) {
@@ -236,9 +240,8 @@ function updateYearFilter() {
     .reverse();
   const sel = document.getElementById("year-filter");
   const current = sel.value;
-  sel.innerHTML =
-    '<option value="">All years</option>' +
-    years.map((y) => `<option value="${y}">${y}</option>`).join("");
+  sel.replaceChildren(new Option("All years", ""));
+  for (const year of years) sel.append(new Option(year, year));
   sel.value = current;
   sel.onchange = renderFlights;
 }
@@ -365,7 +368,7 @@ function startEdit(id) {
 //   searchUrl        - API endpoint returning a JSON array of items
 //   hiddenFields     - map of { hiddenInputId: keyInApiResponse }
 //                      (on pick, each hidden input is set from that key)
-//   renderItem       - (item) => HTML string for one suggestion; each
+//   renderItem       - (item) => DOM element for one suggestion; each
 //                      suggestion element MUST have data-label (text shown
 //                      in the input after pick) and data-values (JSON map
 //                      with keys matching hiddenFields values)
@@ -397,7 +400,7 @@ function initAutocomplete({
     const q = input.value.trim();
     if (q.length < 2) {
       sugBox.classList.remove("open");
-      sugBox.innerHTML = "";
+      sugBox.replaceChildren();
       return;
     }
     debounce = setTimeout(async () => {
@@ -407,7 +410,7 @@ function initAutocomplete({
         sugBox.classList.remove("open");
         return;
       }
-      sugBox.innerHTML = items.map(renderItem).join("");
+      sugBox.replaceChildren(...items.map(renderItem));
       sugBox.classList.add("open");
       sugBox.querySelectorAll(".suggestion").forEach((el) => {
         el.addEventListener("click", () => {
@@ -443,70 +446,61 @@ async function loadStats() {
   const s = await res.json();
   const grid = document.getElementById("stats-grid");
 
-  const cards = [
-    `<div class="stat-card">
-      <div class="stat-label">Total Flights</div>
-      <div class="stat-value">${s.flight_count}</div>
-    </div>`,
-    `<div class="stat-card">
-      <div class="stat-label">Miles Flown</div>
-      <div class="stat-value">${Math.round(s.total_miles).toLocaleString()}</div>
-      <div class="stat-sub">${Math.round(s.total_kilometers).toLocaleString()} km · ${Math.round(s.total_nautical_miles).toLocaleString()} nm</div>
-    </div>`,
-    `<div class="stat-card">
-      <div class="stat-label">Time in Air</div>
-      <div class="stat-value">${s.total_hours.toFixed(1)}</div>
-      <div class="stat-sub">hours</div>
-    </div>`,
-    `<div class="stat-card">
-      <div class="stat-label">Airports Visited</div>
-      <div class="stat-value">${s.airports_visited}</div>
-    </div>`,
-  ];
+  const cards = document.createDocumentFragment();
+  function card(label) {
+    const node = element("div", "stat-card");
+    node.append(element("div", "stat-label", label));
+    cards.append(node);
+    return node;
+  }
+  function metric(label, value, sub, fontSize) {
+    const node = card(label);
+    const number = element("div", "stat-value", value);
+    if (fontSize) {
+      number.style.fontSize = fontSize;
+      number.style.fontFamily = "ui-monospace, monospace";
+    }
+    node.append(number);
+    if (sub != null) node.append(element("div", "stat-sub", sub));
+  }
+  function breakdown(label, rows) {
+    const node = card(label);
+    node.style.gridColumn = "span 2";
+    for (const [name, summary] of rows) {
+      const row = element("div", "airline-row");
+      const count = element("span", null, summary);
+      count.style.color = "var(--muted)";
+      row.append(element("span", null, name), count);
+      node.append(row);
+    }
+  }
 
+  metric("Total Flights", s.flight_count);
+  metric("Miles Flown", Math.round(s.total_miles).toLocaleString(),
+    `${Math.round(s.total_kilometers).toLocaleString()} km · ${Math.round(s.total_nautical_miles).toLocaleString()} nm`);
+  metric("Time in Air", s.total_hours.toFixed(1), "hours");
+  metric("Airports Visited", s.airports_visited);
   if (s.longest_flight) {
     const lf = s.longest_flight;
     const miles = Math.round(lf.distance_nm * 1.15078).toLocaleString();
-    cards.push(`<div class="stat-card">
-      <div class="stat-label">Longest Flight</div>
-      <div class="stat-value" style="font-size: 1.4rem; font-family: ui-monospace, monospace;">${lf.origin_iata} → ${lf.dest_iata}</div>
-      <div class="stat-sub">${miles} mi · ${escapeHtml(lf.origin_city)} to ${escapeHtml(lf.dest_city)}</div>
-    </div>`);
+    metric("Longest Flight", `${lf.origin_iata} → ${lf.dest_iata}`,
+      `${miles} mi · ${lf.origin_city ?? ""} to ${lf.dest_city ?? ""}`, "1.4rem");
   }
-
   if (s.top_route) {
-    cards.push(`<div class="stat-card">
-      <div class="stat-label">Most-Flown Route</div>
-      <div class="stat-value" style="font-size: 1.4rem; font-family: ui-monospace, monospace;">${s.top_route.a} ↔ ${s.top_route.b}</div>
-      <div class="stat-sub">${s.top_route.count} flights (both directions)</div>
-    </div>`);
+    const r = s.top_route;
+    metric("Most-Flown Route", `${r.a} ↔ ${r.b}`, `${r.count} flights (both directions)`, "1.4rem");
   }
-
   if (s.top_airport) {
-    cards.push(`<div class="stat-card">
-      <div class="stat-label">Most-Visited Airport</div>
-      <div class="stat-value" style="font-size: 1.6rem; font-family: ui-monospace, monospace;">${s.top_airport.iata}</div>
-      <div class="stat-sub">${escapeHtml(s.top_airport.city)} · ${s.top_airport.count} visits</div>
-    </div>`);
+    const a = s.top_airport;
+    metric("Most-Visited Airport", a.iata, `${a.city ?? ""} · ${a.count} visits`, "1.6rem");
   }
-
   if (s.top_airlines && s.top_airlines.length > 0) {
-    cards.push(`<div class="stat-card" style="grid-column: span 2;">
-      <div class="stat-label">Top Airlines</div>
-      ${s.top_airlines.map((a) =>
-        `<div class="airline-row"><span>${escapeHtml(a.airline)}</span><span style="color: var(--muted)">${a.count} flight${a.count !== 1 ? "s" : ""}</span></div>`
-      ).join("")}
-    </div>`);
+    breakdown("Top Airlines", s.top_airlines.map((a) =>
+      [a.airline, `${a.count} flight${a.count !== 1 ? "s" : ""}`]));
   }
-
   if (s.by_year && s.by_year.length > 1) {
-    cards.push(`<div class="stat-card" style="grid-column: span 2;">
-      <div class="stat-label">By Year</div>
-      ${s.by_year.map((y) =>
-        `<div class="airline-row"><span>${y.year}</span><span style="color: var(--muted)">${y.flights} flights · ${Math.round(y.miles).toLocaleString()} mi · ${y.hours}h</span></div>`
-      ).join("")}
-    </div>`);
+    breakdown("By Year", s.by_year.map((y) =>
+      [y.year, `${y.flights} flights · ${Math.round(y.miles).toLocaleString()} mi · ${y.hours}h`]));
   }
-
-  grid.innerHTML = cards.join("");
+  grid.replaceChildren(cards);
 }
