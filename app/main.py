@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import database as db
 from .united_import import router as import_router
+from .united_itinerary import router as itinerary_router
 from .geo import haversine_km, km_to_nm
 
 
@@ -37,6 +38,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="WingSpan", lifespan=lifespan)
 app.include_router(import_router)
+app.include_router(itinerary_router)
 
 
 @app.get("/api/config")

@@ -553,17 +553,54 @@ async function loadStats() {
   grid.replaceChildren(cards);
 }
 
-// United CSV: keep edits and selection across review pages. Only Commit writes.
+// United import: keep edits and selection across review pages. Only Commit writes.
 document.addEventListener("DOMContentLoaded", () => {
   const el = id => document.getElementById("import-" + id);
-  let preview, page = 0, busy = false, pending = null;
+  let preview, page = 0, busy = false, pending = null, mode = "csv";
   const choices = new Map();
   const message = text => { el("message").textContent = text; };
   const human = value => String(value || "").replaceAll("_", " ");
+  
+  // Bind file/drop handlers for both modes
+  function bindHandlers() {
+    const csvFile = el("file"), pdfFile = el("file-pdf");
+    const csvDrop = el("drop"), pdfDrop = el("drop-pdf");
+    if (mode === "csv") {
+      csvFile.onchange = e => upload(e.target.files[0]);
+      csvDrop.ondragover = e => { e.preventDefault(); csvDrop.classList.add("dragging"); };
+      csvDrop.ondragleave = () => csvDrop.classList.remove("dragging");
+      csvDrop.ondrop = e => { e.preventDefault(); csvDrop.classList.remove("dragging"); upload(e.dataTransfer.files[0]); };
+      pdfFile.onchange = null; pdfDrop.ondragover = null; pdfDrop.ondragleave = null; pdfDrop.ondrop = null;
+    } else {
+      pdfFile.onchange = e => upload(e.target.files[0]);
+      pdfDrop.ondragover = e => { e.preventDefault(); pdfDrop.classList.add("dragging"); };
+      pdfDrop.ondragleave = () => pdfDrop.classList.remove("dragging");
+      pdfDrop.ondrop = e => { e.preventDefault(); pdfDrop.classList.remove("dragging"); upload(e.dataTransfer.files[0]); };
+      csvFile.onchange = null; csvDrop.ondragover = null; csvDrop.ondragleave = null; csvDrop.ondrop = null;
+    }
+  }
+  
+  // Mode switch
+  document.querySelectorAll(".import-mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".import-mode-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      mode = btn.dataset.mode;
+      // Show/hide appropriate upload areas
+      el("drop").hidden = mode === "pdf";
+      el("drop-pdf").hidden = mode === "csv";
+      el("csv-help").hidden = mode === "pdf";
+      el("pdf-help").hidden = mode === "csv";
+      reset();
+      bindHandlers();
+    });
+  });
+  
   function reset() {
     preview = pending = null; el("rows").inert = false; choices.clear(); page = 0;
     el("upload").hidden = false; el("review").hidden = el("result").hidden = true;
-    el("file").value = el("filter").value = ""; el("rows").replaceChildren();
+    el("file").value = el("file-pdf").value = el("filter").value = "";
+    el("rows").replaceChildren();
     el("receipt").replaceChildren(); message("");
   }
   async function request(url, options) {
@@ -577,11 +614,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   async function upload(file) {
     if (busy || !file) return;
-    if (file.size > 5 * 1024 * 1024) { message("CSV exceeds 5 MiB."); return; }
-    busy = true; el("file").disabled = true; message("Reading CSV…");
+    if (file.size > 5 * 1024 * 1024) { message("File exceeds 5 MiB."); return; }
+    busy = true;
+    if (mode === "csv") el("file").disabled = true;
+    else el("file-pdf").disabled = true;
+    message(mode === "csv" ? "Reading CSV…" : "Reading PDF…");
     const form = new FormData(); form.append("file", file);
     try {
-      preview = await request(API + "/import/united", {method: "POST", body: form});
+      const apiPath = mode === "csv" ? "/import/united" : "/import/united-itinerary";
+      preview = await request(API + apiPath, {method: "POST", body: form});
       for (const r of preview.rows) if (r.flight)
         choices.set(r.row, {include: r.status === "ready", edits: {}, distance_source: "route"});
       el("upload").hidden = true; el("review").hidden = false;
@@ -589,7 +630,11 @@ document.addEventListener("DOMContentLoaded", () => {
       message(s.ready + " ready · " + s.skipped + " skipped · " + s.errors + " errors");
       render();
     } catch (err) { message(err.message); }
-    finally { busy = false; el("file").disabled = false; el("file").value = ""; }
+    finally {
+      busy = false;
+      if (mode === "csv") el("file").disabled = false; else el("file-pdf").disabled = false;
+      if (mode === "csv") el("file").value = ""; else el("file-pdf").value = "";
+    }
   }
   function count() {
     const n = [...choices.values()].filter(c => c.include).length;
@@ -614,13 +659,16 @@ document.addEventListener("DOMContentLoaded", () => {
         box.onchange = () => { c.include = box.checked; count(); }; include.append(box);
       }
       cell(r.row); const day = cell(f.date); const flight = cell(); const route = cell();
-      cell(r.source_miles ?? "—"); const nm = cell();
+      const nm = cell();
       function projection() {
         day.textContent = f.date || "—";
         flight.textContent = r.flight ? f.airline_iata + " " + f.flight_number : "—";
         route.textContent = r.flight ? f.origin_iata + " → " + f.dest_iata : "—";
         const changedRoute = f.origin_iata !== r.flight?.origin_iata || f.dest_iata !== r.flight?.dest_iata;
-        const d = c?.distance_source === "confirmed_statute_miles" ? r.source_miles * .868976 : changedRoute ? null : r.route_distance_nm;
+        let d = changedRoute ? null : r.route_distance_nm;
+        if (mode === "csv" && c && c.distance_source === "confirmed_statute_miles") {
+          d = r.source_miles * 0.868976;
+        }
         nm.textContent = d == null ? "—" : Math.round(d).toLocaleString();
       }
       projection();
@@ -637,7 +685,8 @@ document.addEventListener("DOMContentLoaded", () => {
         };
         wrap.append(input); details.append(wrap);
       }
-      if (r.source_miles > 0) {
+      // Distance source is always "route" for PDF, no override UI
+      if (mode === "csv" && r.source_miles > 0) {
         const wrap = element("label", "", "Distance"), select = element("select");
         select.add(new Option("Calculated route", "route"));
         select.add(new Option("I confirm these are statute miles (" + Math.round(r.source_miles * .868976) + " NM)", "confirmed_statute_miles"));
@@ -648,11 +697,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     count();
   }
-  el("file").onchange = e => upload(e.target.files[0]);
-  const drop = el("drop");
-  drop.ondragover = e => { e.preventDefault(); drop.classList.add("dragging"); };
-  drop.ondragleave = () => drop.classList.remove("dragging");
-  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("dragging"); upload(e.dataTransfer.files[0]); };
   el("prev").onclick = () => { page--; render(); };
   el("next").onclick = () => { page++; render(); };
   el("filter").onchange = () => { page = 0; render(); };
@@ -664,7 +708,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const selected = [...choices].filter(([,c]) => c.include).map(([row,c]) => ({row, edits:c.edits, distance_source:c.distance_source}));
     pending ??= JSON.stringify({selected});
     try {
-      const result = await request(API + "/import/united/" + preview.preview_id + "/commit", {
+      const apiPath = mode === "csv" ? "/import/united/" + preview.preview_id : "/import/united-itinerary/" + preview.preview_id;
+      const result = await request(API + apiPath + "/commit", {
         method:"POST", headers:{"Content-Type":"application/json"}, body:pending
       });
       const s = result.summary;

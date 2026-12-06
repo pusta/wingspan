@@ -36,18 +36,30 @@
     </section>
 
     <section id="view-import" class="view">
-      <div class="section-header"><h2>Import United activity</h2></div>
+      <div class="section-header">
+        <h2>Import United activity</h2>
+        <div class="header-controls">
+          <div class="import-mode-switch">
+            <button type="button" class="import-mode-btn active" data-mode="csv">CSV</button>
+            <button type="button" class="import-mode-btn" data-mode="pdf">eTicket PDF</button>
+          </div>
+        </div>
+      </div>
       <div id="import-upload">
-        <p>Only Airline activity is eligible. Award, Non-Air and unsupported activities are skipped. Previewing does not add flights.</p>
+        <p id="import-csv-help">Only Airline activity is eligible. Award, Non-Air and unsupported activities are skipped. Previewing does not add flights.</p>
+        <p id="import-pdf-help">Parse United eTicket PDF itineraries. Distance defaults to route calculation (haversine). Previewing does not add flights.</p>
         <label id="import-drop">Drop your United My Activity CSV here or choose a file (up to 5 MiB).
           <input id="import-file" type="file" accept=".csv,text/csv">
+        </label>
+        <label id="import-drop-pdf" hidden>Drop your United eTicket PDF here or choose a file (up to 5 MiB).
+          <input id="import-file-pdf" type="file" accept=".pdf,application/pdf">
         </label>
       </div>
       <p id="import-message" role="status"></p>
       <div id="import-review" hidden>
-        <p>Check transaction dates against your travel dates. Distance defaults to the airport-to-airport estimate, not loyalty miles.</p>
+        <p>Check transaction dates against your travel dates. Distance defaults to the airport-to-airport estimate.</p>
         <label>Show <select id="import-filter"><option value="">All rows</option><option value="ready">Ready</option><option value="skipped">Skipped</option><option value="error">Needs attention</option></select></label>
-        <div class="import-scroll"><table><thead><tr><th>Include</th><th>CSV row</th><th>Date</th><th>Flight</th><th>Route</th><th>Source miles</th><th>Proposed NM</th><th>Status / review</th></tr></thead><tbody id="import-rows"></tbody></table></div>
+        <div class="import-scroll"><table><thead><tr><th>Include</th><th>Row</th><th>Date</th><th>Flight</th><th>Route</th><th>Proposed NM</th><th>Status / review</th></tr></thead><tbody id="import-rows"></tbody></table></div>
         <p><button class="btn-secondary" id="import-prev">Previous</button> <span id="import-page"></span> <button class="btn-secondary" id="import-next">Next</button></p>
         <button class="btn-secondary" id="import-commit" disabled>Import selected flights</button>
         <button class="link-btn" id="import-cancel">Cancel</button>

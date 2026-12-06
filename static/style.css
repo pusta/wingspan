@@ -297,9 +297,54 @@ button[type="submit"]:hover { background: var(--accent-2); }
 }
 
 #import-drop { display: block; padding: 1.5rem; border: 2px dashed var(--border); border-radius: 8px; }
+#import-drop[hidden], #import-drop-pdf[hidden] { display: none !important; }
 #import-drop:focus-within, #import-drop.dragging { border-color: var(--accent); }
 .import-scroll { overflow-x: auto; }
 .import-scroll table { width: 100%; border-collapse: collapse; }
 .import-scroll td, .import-scroll th { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--border); }
 .import-scroll details label { display: block; margin: .4rem 0; }
 #view-import button:disabled { opacity: .5; cursor: default; }
+
+/* Import mode switch */
+.import-mode-switch {
+  display: flex;
+  background: var(--surface);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.import-mode-btn {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  padding: 0.4rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.import-mode-btn:hover { color: var(--text); }
+.import-mode-btn.active {
+  background: var(--accent);
+  color: white;
+}
+#view-import #import-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+#view-import #import-upload[hidden] { display: none !important; }
+#view-import p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+#view-import #import-drop-pdf {
+  display: block;
+  padding: 1.5rem;
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+#view-import #import-drop-pdf:focus-within, #view-import #import-drop-pdf.dragging {
+  border-color: var(--accent-2);
+}
